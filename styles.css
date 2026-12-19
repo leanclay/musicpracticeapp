@@ -505,6 +505,8 @@ body {
 }
 .sheet {
   width: min(560px, calc(100% - 24px));
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
   border: 0;
   border-radius: 16px;
   padding: 18px;
@@ -520,6 +522,33 @@ body {
   margin-top: 12px;
   font-weight: 700;
 }
+.sheet .profile-remove-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-weight: 500;
+}
+.sheet .profile-remove-control input {
+  width: 20px;
+  min-height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.profile-validation-error {
+  color: #b64035;
+  font-weight: 700;
+}
+.settings-backup {
+  display: grid;
+  gap: 6px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.settings-backup p {
+  margin: 0;
+}
 .sheet input,
 .sheet select {
   min-height: 48px;
@@ -534,6 +563,19 @@ body {
   border: 1px solid var(--border);
   border-radius: 10px;
   margin-top: 12px;
+  padding: 8px 12px 12px;
+}
+.profile-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 100px;
+  gap: 0 12px;
+}
+.sheet .profile-fields label {
+  min-width: 0;
+  margin-top: 8px;
+}
+.sheet .profile-fields input {
+  width: 100%;
 }
 .dialog-actions {
   margin-top: 16px;

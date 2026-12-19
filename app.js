@@ -502,6 +502,94 @@ function renderRoutines() {
   });
 }
 
+function downloadBackup() {
+  const blob = new Blob([JSON.stringify(state, null, 2)], {
+    type: "application/json",
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `practice-backup-${localISO()}.json`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function isValidBackup(value) {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    value.schemaVersion !== 1 ||
+    !value.settings ||
+    typeof value.settings !== "object" ||
+    Array.isArray(value.settings) ||
+    !Array.isArray(value.profiles) ||
+    value.profiles.length === 0 ||
+    !Array.isArray(value.exercises) ||
+    !Array.isArray(value.routines) ||
+    !Array.isArray(value.logs) ||
+    !value.progress ||
+    typeof value.progress !== "object" ||
+    Array.isArray(value.progress)
+  ) {
+    return false;
+  }
+  const profileIds = value.profiles.map((profile) => profile?.id);
+  return (
+    value.profiles.every(
+      (profile) =>
+        typeof profile?.id === "string" &&
+        profile.id.length > 0 &&
+        typeof profile.name === "string" &&
+        profile.name.trim().length > 0,
+    ) && new Set(profileIds).size === profileIds.length
+  );
+}
+
+async function handleBackupImport(event) {
+  const input = event.currentTarget;
+  const file = input.files?.[0];
+  if (!file) return;
+
+  try {
+    let imported;
+    try {
+      imported = JSON.parse(await file.text());
+    } catch {
+      alert("The selected file is not valid JSON.");
+      return;
+    }
+    if (!isValidBackup(imported)) {
+      alert("This file is not a valid practice backup.");
+      return;
+    }
+    if (
+      !window.confirm(
+        "Replace current data with this backup? This replaces profiles, exercises, routines, settings, and practice records.",
+      )
+    ) {
+      return;
+    }
+
+    state = imported;
+    if (
+      !state.profiles.some(
+        (profile) => profile.id === state.settings.lastProfileId,
+      )
+    ) {
+      state.settings.lastProfileId = state.profiles[0].id;
+    }
+    logProfileFilter = "all";
+    saveState();
+    const dialog = document.getElementById("sheet-dialog");
+    if (dialog.open) dialog.close();
+    render();
+  } finally {
+    input.value = "";
+  }
+}
+
 function renderLog() {
   const monthName = logMonth.toLocaleDateString(undefined, {
     month: "long",
@@ -614,39 +702,8 @@ function renderLog() {
       renderLog();
     };
   });
-  document.getElementById("btn-export").onclick = () => {
-    const blob = new Blob([JSON.stringify(state, null, 2)], {
-      type: "application/json",
-    });
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = `practice-backup-${localISO()}.json`;
-    link.click();
-    URL.revokeObjectURL(link.href);
-  };
-  document.getElementById("import-file").onchange = async (event) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    try {
-      const imported = JSON.parse(await file.text());
-      if (
-        imported.schemaVersion !== 1 ||
-        !Array.isArray(imported.profiles) ||
-        !Array.isArray(imported.exercises) ||
-        !Array.isArray(imported.routines) ||
-        !Array.isArray(imported.logs) ||
-        !imported.progress
-      ) {
-        throw new Error("Invalid practice backup");
-      }
-      state = imported;
-      logProfileFilter = "all";
-      saveState();
-      render();
-    } catch {
-      alert("This file is not a valid practice backup.");
-    }
-  };
+  document.getElementById("btn-export").onclick = downloadBackup;
+  document.getElementById("import-file").onchange = handleBackupImport;
   document.getElementById("btn-manage-profiles").onclick = openProfileDialog;
   document.querySelectorAll("[data-delete-log]").forEach((button) => {
     button.onclick = () => {
@@ -950,8 +1007,11 @@ function openProfileDialog() {
       (profile) => `
     <fieldset>
       <legend>${profile.name}</legend>
-      <label>Name<input name="name_${profile.id}" value="${profile.name}" required></label>
-      <label>Weekly Goal<input name="goal_${profile.id}" type="number" min="1" max="7" value="${profile.weeklyGoal}" required></label>
+      <div class="profile-fields">
+        <label>Name<input name="name_${profile.id}" value="${profile.name}" required></label>
+        <label>Weekly Goal<input name="goal_${profile.id}" type="number" min="1" max="7" value="${profile.weeklyGoal}" required></label>
+      </div>
+      <label class="profile-remove-control"><input name="remove_${profile.id}" type="checkbox">Remove profile and all its data</label>
     </fieldset>
   `,
     )
@@ -966,16 +1026,63 @@ function openProfileDialog() {
       <label>Name<input name="newProfileName" autocomplete="off"></label>
       <label>Weekly practice goal<input name="newProfileGoal" type="number" min="1" max="7" value="4"></label>
     </fieldset>
+    <p id="profile-validation-error" class="profile-validation-error" role="alert" hidden></p>
   `,
     "Save",
     (form) => {
-      state.profiles.forEach((profile) => {
-        profile.name = form.get(`name_${profile.id}`);
-        profile.weeklyGoal = Math.max(
+      const removedProfiles = state.profiles.filter(
+        (profile) => form.get(`remove_${profile.id}`) === "on",
+      );
+      const removedIds = new Set(removedProfiles.map((profile) => profile.id));
+      const remainingProfiles = state.profiles.filter(
+        (profile) => !removedIds.has(profile.id),
+      );
+      const validationError = document.getElementById(
+        "profile-validation-error",
+      );
+      if (remainingProfiles.length === 0) {
+        validationError.textContent = "Keep at least one profile.";
+        validationError.hidden = false;
+        return;
+      }
+
+      const updatedProfiles = remainingProfiles.map((profile) => ({
+        ...profile,
+        name: String(form.get(`name_${profile.id}`) || "").trim(),
+        weeklyGoal: Math.max(
           1,
           Math.min(7, Number(form.get(`goal_${profile.id}`))),
-        );
-      });
+        ),
+      }));
+      if (updatedProfiles.some((profile) => !profile.name)) {
+        validationError.textContent = "Profile names cannot be empty.";
+        validationError.hidden = false;
+        return;
+      }
+
+      if (removedProfiles.length) {
+        const removedLogs = state.logs.filter((log) =>
+          removedIds.has(log.profileId),
+        ).length;
+        const names = removedProfiles.map((profile) => profile.name).join(", ");
+        const records = `${removedLogs} practice record${removedLogs === 1 ? "" : "s"}`;
+        if (
+          !window.confirm(
+            `Remove ${names}, their ${records}, and saved tempos/goals? This cannot be undone unless you have a backup.`,
+          )
+        ) {
+          return;
+        }
+      }
+
+      state.profiles = updatedProfiles;
+      state.logs = state.logs.filter((log) => !removedIds.has(log.profileId));
+      removedIds.forEach((profileId) => delete state.progress[profileId]);
+      if (removedIds.has(state.settings.lastProfileId)) {
+        state.settings.lastProfileId = updatedProfiles[0].id;
+      }
+      if (removedIds.has(logProfileFilter)) logProfileFilter = "all";
+
       const newName = String(form.get("newProfileName") || "").trim();
       if (newName) {
         state.profiles.push({
@@ -1016,6 +1123,14 @@ function openSettingsDialog() {
       </select>
     </label>
     <button class="btn btn-secondary settings-profile-button" type="button">Manage profiles</button>
+    <div class="settings-backup">
+      <strong>Backup &amp; restore</strong>
+      <p class="muted">Download or restore profiles, exercises, tempo settings, routines, and practice records. Uploading replaces the current data.</p>
+      <div class="row backup-row">
+        <button id="settings-export" class="btn btn-secondary" type="button">Download JSON</button>
+        <label class="btn btn-secondary import-label">Upload JSON<input id="settings-import-file" type="file" accept="application/json" hidden></label>
+      </div>
+    </div>
   `,
     "Save settings",
     (form) => {
@@ -1025,8 +1140,10 @@ function openSettingsDialog() {
       render();
     },
   );
+  document.getElementById("settings-export").onclick = downloadBackup;
+  document.getElementById("settings-import-file").onchange = handleBackupImport;
   document.querySelector(".settings-profile-button").onclick = () => {
-    saveSettings(document.getElementById("sheet-form"));
+    saveSettings(new FormData(document.getElementById("sheet-form")));
     saveState();
     dialog.close();
     render();
