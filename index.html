@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#2f6f62" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="stylesheet" href="./styles.css" />
+    <title>Family Practice</title>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-actions">
+        <button id="btn-settings" class="btn btn-secondary" type="button">
+          Settings
+        </button>
+        <button
+          id="btn-quick-log"
+          class="btn btn-secondary"
+          type="button"
+          title="Record practice you did outside the app timer"
+        >
+          + Log practice
+        </button>
+      </div>
+    </header>
+    <main id="app" class="container">
+      <section id="view-practice" class="view active"></section>
+      <section id="view-exercises" class="view"></section>
+      <section id="view-routines" class="view"></section>
+      <section id="view-log" class="view"></section>
+    </main>
+    <nav class="bottom-nav" aria-label="Primary Navigation">
+      <button data-view="practice" class="nav-btn active" type="button">
+        Practice
+      </button>
+      <button data-view="exercises" class="nav-btn" type="button">
+        Exercises
+      </button>
+      <button data-view="routines" class="nav-btn" type="button">
+        Routines
+      </button>
+      <button data-view="log" class="nav-btn" type="button">Log</button>
+    </nav>
+    <!-- Active Session Overlay -->
+    <div
+      id="session-modal"
+      class="session-modal hidden"
+      aria-modal="true"
+      role="dialog"
+    >
+      <div class="session-header">
+        <div class="session-header-copy">
+          <div id="session-progress" class="session-progress"></div>
+          <strong id="session-routine-name"></strong>
+        </div>
+        <button id="btn-session-exit" class="btn btn-ghost" type="button">
+          Exit
+        </button>
+      </div>
+      <main class="session-stage">
+        <section class="session-exercise-heading">
+          <h1 id="session-exercise-name"></h1>
+          <p id="session-notes" class="session-notes"></p>
+          <p id="session-meter" class="session-meter"></p>
+        </section>
+        <section class="timer-section" aria-label="Exercise timer">
+          <div id="timer-ring" class="timer-ring">
+            <div class="timer-face">
+              <div
+                id="timer-display"
+                class="timer-display"
+                role="timer"
+                aria-label="Time remaining"
+              >
+                03:00
+              </div>
+            </div>
+          </div>
+          <div class="timer-details">
+            <div>
+              <span>Elapsed</span><strong id="timer-elapsed">00:00</strong>
+            </div>
+            <div>
+              <span>Duration</span><strong id="timer-total">03:00</strong>
+            </div>
+          </div>
+        </section>
+        <section class="tempo-card" aria-label="Tempo and metronome">
+          <div class="tempo-readout-row">
+            <div>
+              <span class="tempo-label">Current tempo</span>
+              <div class="tempo-value">
+                <strong id="tempo-readout">64</strong><span>BPM</span>
+              </div>
+            </div>
+            <div id="tempo-goal-readout" class="tempo-goal"></div>
+          </div>
+          <div class="tempo-stepper" aria-label="Adjust tempo">
+            <button
+              id="btn-bpm-minus-10"
+              class="btn btn-step"
+              type="button"
+              aria-label="Decrease tempo by 10 BPM"
+            >
+              −10
+            </button>
+            <button
+              id="btn-bpm-minus"
+              class="btn btn-step"
+              type="button"
+              aria-label="Decrease tempo by 2 BPM"
+            >
+              −2
+            </button>
+            <button
+              id="btn-bpm-plus"
+              class="btn btn-step"
+              type="button"
+              aria-label="Increase tempo by 2 BPM"
+            >
+              +2
+            </button>
+            <button
+              id="btn-bpm-plus-10"
+              class="btn btn-step"
+              type="button"
+              aria-label="Increase tempo by 10 BPM"
+            >
+              +10
+            </button>
+          </div>
+          <div class="tempo-actions">
+            <button id="btn-tap-tempo" class="btn btn-secondary" type="button">
+              Tap Tempo
+            </button>
+            <button id="btn-metro-toggle" class="btn btn-metro" type="button">
+              Metronome: Off
+            </button>
+          </div>
+          <details class="tempo-options">
+            <summary>Manual tempo &amp; sound</summary>
+            <label class="session-bpm-label"
+              >Set BPM (30–300)
+              <input
+                id="session-bpm-input"
+                type="number"
+                min="30"
+                max="300"
+                step="1"
+                inputmode="numeric"
+                aria-label="Set metronome tempo in beats per minute"
+              />
+            </label>
+            <label class="metro-sound-label"
+              >Metronome sound
+              <select id="metro-style" aria-label="Metronome sound">
+                <option value="woodblock">Woodblock</option>
+                <option value="click">Soft Click</option>
+                <option value="visual">Visual Only</option>
+              </select>
+            </label>
+          </details>
+        </section>
+        <div
+          id="session-time-up"
+          class="time-up-panel hidden"
+          role="status"
+          aria-live="polite"
+        >
+          <strong>Time is up</strong>
+          <span id="session-time-up-message"></span>
+        </div>
+        <div class="primary-controls">
+          <button
+            id="btn-pause-resume"
+            class="btn btn-primary btn-pause"
+            type="button"
+          >
+            Pause
+          </button>
+          <button id="btn-plus-min" class="btn btn-extend" type="button">
+            +1 min
+          </button>
+        </div>
+        <div class="exercise-navigation">
+          <button id="btn-prev-ex" class="btn btn-quiet" type="button">
+            Previous exercise
+          </button>
+          <button id="btn-next-ex" class="btn btn-quiet" type="button">
+            Next exercise
+          </button>
+        </div>
+      </main>
+    </div>
+    <!-- Reusable dialog for exercise, profile, and practice-log forms -->
+    <dialog id="sheet-dialog" class="sheet">
+      <form id="sheet-form" method="dialog"></form>
+    </dialog>
+    <script src="./app.js"></script>
+  </body>
+</html>
