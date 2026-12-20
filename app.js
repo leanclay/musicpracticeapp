@@ -191,6 +191,18 @@ function formatTime(seconds) {
   return `${String(Math.floor(safe / 60)).padStart(2, "0")}:${String(safe % 60).padStart(2, "0")}`;
 }
 
+function formatDuration(seconds) {
+  const minutes = Math.floor(seconds / 60);
+  const remainingSeconds = seconds % 60;
+  return remainingSeconds
+    ? `${minutes} min ${remainingSeconds} sec`
+    : `${minutes} min`;
+}
+
+function routineDurationSec(routine) {
+  return routine.items.reduce((sum, item) => sum + item.durationSec, 0);
+}
+
 function ensureAudio() {
   if (!audioCtx) {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -335,12 +347,8 @@ function renderPractice() {
       routines.length
         ? routines
             .map((routine) => {
-              const minutes = Math.round(
-                routine.items.reduce((sum, item) => sum + item.durationSec, 0) /
-                  60,
-              );
               return `<div class="card row routine-card">
-        <div><strong>${routine.name}</strong><div class="muted">${routine.instrument} · ${routine.items.length} exercises · ~${minutes} min</div></div>
+        <div><strong>${routine.name}</strong><div class="muted">${routine.instrument} · ${routine.items.length} exercises · Total ${formatDuration(routineDurationSec(routine))}</div></div>
         <button class="btn btn-primary" data-start-routine="${routine.id}" type="button">Start</button>
       </div>`;
             })
@@ -420,9 +428,10 @@ function renderRoutines() {
               ({ routine, index }) => `
       <div class="card">
         <div class="row routine-heading">
-          <div><strong>${routine.name}</strong><div class="muted">${routine.instrument} · ${routine.items.length} exercises · ${Math.round(routine.items.reduce((sum, item) => sum + item.durationSec, 0) / 60)} min</div></div>
+          <div><strong>${routine.name}</strong><div class="muted">${routine.instrument} · ${routine.items.length} exercises · Total ${formatDuration(routineDurationSec(routine))}</div></div>
           <div class="routine-actions">
             ${routine.archived !== true ? `<button class="btn btn-primary" data-start-routine="${routine.id}" type="button">Start</button>` : ""}
+            <button class="btn btn-secondary" data-edit-routine="${routine.id}" type="button">Edit</button>
             <button class="btn btn-secondary" data-archive-routine="${routine.id}" type="button">${routine.archived === true ? "Restore" : "Archive"}</button>
             <button class="icon-btn" data-delete-routine="${routine.id}" type="button" aria-label="Delete ${routine.name}">×</button>
           </div>
@@ -461,6 +470,9 @@ function renderRoutines() {
   document
     .getElementById("btn-add-routine")
     ?.addEventListener("click", openRoutineDialog);
+  document.querySelectorAll("[data-edit-routine]").forEach((button) => {
+    button.onclick = () => openRoutineDialog(button.dataset.editRoutine);
+  });
   document.querySelectorAll("[data-archive-routine]").forEach((button) => {
     button.onclick = () => {
       const routine = state.routines.find(
@@ -966,53 +978,73 @@ function openExerciseDialog(exerciseId) {
   );
 }
 
-function openRoutineDialog() {
-  const exerciseOptions = state.exercises
-    .map(
-      (exercise) => `<option value="${exercise.id}">${exercise.name}</option>`,
-    )
-    .join("");
+function openRoutineDialog(routineId) {
+  const routine = state.routines.find((item) => item.id === routineId);
   openDialog(
-    "New Routine",
+    routine ? "Edit Routine" : "New Routine",
     `
-    <label>Name<input name="name" required></label>
-    <label>Instrument<select name="instrument"><option value="guitar">Guitar</option><option value="piano">Piano</option><option value="both">Both</option></select></label>
+    <label>Name<input name="name" value="${routine?.name || ""}" required></label>
+    <label>Instrument<select name="instrument">
+      <option value="guitar" ${routine?.instrument === "guitar" ? "selected" : ""}>Guitar</option>
+      <option value="piano" ${routine?.instrument === "piano" ? "selected" : ""}>Piano</option>
+      <option value="both" ${routine?.instrument === "both" ? "selected" : ""}>Both</option>
+    </select></label>
     <div id="routine-exercise-list"></div>
+    <p id="routine-total-duration" class="muted"></p>
     <button id="btn-add-routine-exercise" class="btn btn-secondary" type="button">+ Add Exercise</button>
   `,
-    "Create",
+    routine ? "Save changes" : "Create",
     (form) => {
       const exerciseIds = form.getAll("exerciseId");
       const durations = form.getAll("minutes");
-      state.routines.push({
-        id: uid("rt"),
+      const values = {
         name: form.get("name"),
         instrument: form.get("instrument"),
-        archived: false,
         items: exerciseIds.map((exerciseId, index) => ({
           exerciseId,
           durationSec: Number(durations[index]) * 60,
         })),
-      });
+      };
+      if (routine) Object.assign(routine, values);
+      else state.routines.push({ id: uid("rt"), archived: false, ...values });
       saveState();
       document.getElementById("sheet-dialog").close();
       render();
     },
   );
   const exerciseList = document.getElementById("routine-exercise-list");
-  const addExerciseRow = () => {
+  const updateTotalDuration = () => {
+    const totalSeconds = [
+      ...exerciseList.querySelectorAll('input[name="minutes"]'),
+    ].reduce((sum, input) => sum + Number(input.value || 0) * 60, 0);
+    document.getElementById("routine-total-duration").textContent =
+      `Total routine time: ${formatDuration(totalSeconds)}`;
+  };
+  const addExerciseRow = (item) => {
     const row = document.createElement("fieldset");
     row.className = "routine-exercise-fields";
+    const exerciseOptions = state.exercises
+      .map(
+        (exercise) =>
+          `<option value="${exercise.id}" ${exercise.id === item?.exerciseId ? "selected" : ""}>${exercise.name}</option>`,
+      )
+      .join("");
     row.innerHTML = `
       <legend>Exercise ${exerciseList.children.length + 1}</legend>
       <label>Exercise<select name="exerciseId" required>${exerciseOptions}</select></label>
-      <label>Duration Minutes<input name="minutes" type="number" min="1" max="60" value="5" required></label>
+      <label>Duration Minutes<input name="minutes" type="number" min="1" max="60" value="${Math.max(1, Math.round((item?.durationSec ?? 300) / 60))}" required></label>
       ${exerciseList.children.length ? '<button class="btn btn-secondary" data-remove-routine-exercise type="button">Remove Exercise</button>' : ""}
     `;
     exerciseList.append(row);
+    updateTotalDuration();
   };
-  addExerciseRow();
-  document.getElementById("btn-add-routine-exercise").onclick = addExerciseRow;
+  const initialItems = routine?.items.length
+    ? routine.items
+    : [{ exerciseId: state.exercises[0]?.id, durationSec: 300 }];
+  initialItems.forEach(addExerciseRow);
+  document.getElementById("btn-add-routine-exercise").onclick = () =>
+    addExerciseRow();
+  exerciseList.addEventListener("input", updateTotalDuration);
   exerciseList.onclick = (event) => {
     const removeButton = event.target.closest("[data-remove-routine-exercise]");
     if (!removeButton) return;
@@ -1023,6 +1055,7 @@ function openRoutineDialog() {
     if (exerciseList.children.length === 1) {
       exerciseList.querySelector("[data-remove-routine-exercise]")?.remove();
     }
+    updateTotalDuration();
   };
 }
 
