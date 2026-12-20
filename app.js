@@ -160,7 +160,7 @@ function getGoalBpm(profileId, exercise) {
 }
 
 function setBpm(profileId, exerciseId, bpm) {
-  const clamped = Math.max(30, Math.min(300, bpm));
+  const clamped = Math.max(5, Math.min(300, bpm));
   state.progress[profileId] ??= {};
   state.progress[profileId][exerciseId] = {
     ...state.progress[profileId][exerciseId],
@@ -171,7 +171,7 @@ function setBpm(profileId, exerciseId, bpm) {
 }
 
 function setGoalBpm(profileId, exerciseId, bpm) {
-  const clamped = Math.max(30, Math.min(300, bpm));
+  const clamped = Math.max(5, Math.min(300, bpm));
   state.progress[profileId] ??= {};
   state.progress[profileId][exerciseId] = {
     ...state.progress[profileId][exerciseId],
@@ -932,8 +932,8 @@ function openExerciseDialog(exerciseId) {
     <label>Time Signature<select name="timeSignature">
       ${["2/4", "3/4", "4/4", "5/4", "6/8", "7/8", "9/8", "12/8"].map((meter) => `<option value="${meter}" ${(exercise?.timeSignature || "4/4") === meter ? "selected" : ""}>${meter}</option>`).join("")}
     </select></label>
-    <label>Default Goal BPM<input name="goalBpm" type="number" min="30" max="300" value="${exercise?.goalBpm ?? 80}" required></label>
-    <label>${profile.name}’s goal BPM for this exercise<input name="profileGoalBpm" type="number" min="30" max="300" value="${exercise ? getGoalBpm(profile.id, exercise) : 80}" required></label>
+    <label>Default Goal BPM<input name="goalBpm" type="number" min="5" max="300" value="${exercise?.goalBpm ?? 80}" required></label>
+    <label>${profile.name}’s goal BPM for this exercise<input name="profileGoalBpm" type="number" min="5" max="300" value="${exercise ? getGoalBpm(profile.id, exercise) : 80}" required></label>
     <p class="muted">Each profile keeps its own goal and saved practice tempo. This goal only changes for ${profile.name}.</p>
     <label>Notes<input name="notes" value="${exercise?.notes || ""}"></label>
   `,
@@ -977,28 +977,53 @@ function openRoutineDialog() {
     `
     <label>Name<input name="name" required></label>
     <label>Instrument<select name="instrument"><option value="guitar">Guitar</option><option value="piano">Piano</option><option value="both">Both</option></select></label>
-    <label>First Exercise<select name="exerciseId">${exerciseOptions}</select></label>
-    <label>Duration Minutes<input name="minutes" type="number" min="1" max="60" value="5" required></label>
+    <div id="routine-exercise-list"></div>
+    <button id="btn-add-routine-exercise" class="btn btn-secondary" type="button">+ Add Exercise</button>
   `,
     "Create",
     (form) => {
+      const exerciseIds = form.getAll("exerciseId");
+      const durations = form.getAll("minutes");
       state.routines.push({
         id: uid("rt"),
         name: form.get("name"),
         instrument: form.get("instrument"),
         archived: false,
-        items: [
-          {
-            exerciseId: form.get("exerciseId"),
-            durationSec: Number(form.get("minutes")) * 60,
-          },
-        ],
+        items: exerciseIds.map((exerciseId, index) => ({
+          exerciseId,
+          durationSec: Number(durations[index]) * 60,
+        })),
       });
       saveState();
       document.getElementById("sheet-dialog").close();
       render();
     },
   );
+  const exerciseList = document.getElementById("routine-exercise-list");
+  const addExerciseRow = () => {
+    const row = document.createElement("fieldset");
+    row.className = "routine-exercise-fields";
+    row.innerHTML = `
+      <legend>Exercise ${exerciseList.children.length + 1}</legend>
+      <label>Exercise<select name="exerciseId" required>${exerciseOptions}</select></label>
+      <label>Duration Minutes<input name="minutes" type="number" min="1" max="60" value="5" required></label>
+      ${exerciseList.children.length ? '<button class="btn btn-secondary" data-remove-routine-exercise type="button">Remove Exercise</button>' : ""}
+    `;
+    exerciseList.append(row);
+  };
+  addExerciseRow();
+  document.getElementById("btn-add-routine-exercise").onclick = addExerciseRow;
+  exerciseList.onclick = (event) => {
+    const removeButton = event.target.closest("[data-remove-routine-exercise]");
+    if (!removeButton) return;
+    removeButton.closest("fieldset").remove();
+    [...exerciseList.children].forEach((row, index) => {
+      row.querySelector("legend").textContent = `Exercise ${index + 1}`;
+    });
+    if (exerciseList.children.length === 1) {
+      exerciseList.querySelector("[data-remove-routine-exercise]")?.remove();
+    }
+  };
 }
 
 function openProfileDialog() {
@@ -1225,7 +1250,7 @@ document.getElementById("btn-tap-tempo").onclick = () => {
     const intervals = tapTimes.slice(1).map((time, i) => time - tapTimes[i]);
     const average =
       intervals.reduce((sum, interval) => sum + interval, 0) / intervals.length;
-    session.bpm = Math.max(30, Math.min(300, Math.round(60000 / average)));
+    session.bpm = Math.max(5, Math.min(300, Math.round(60000 / average)));
     setBpm(
       activeProfile().id,
       session.routine.items[session.index].exerciseId,
@@ -1244,7 +1269,7 @@ document.getElementById("btn-bpm-minus-10").onclick = () =>
 document.getElementById("btn-bpm-plus-10").onclick = () => adjustSessionBpm(10);
 document.getElementById("session-bpm-input").onchange = (event) => {
   const bpm = Number(event.target.value);
-  if (!Number.isFinite(bpm) || bpm < 30 || bpm > 300) {
+  if (!Number.isFinite(bpm) || bpm < 5 || bpm > 300) {
     event.target.value = session?.bpm ?? "";
     return;
   }
@@ -1259,7 +1284,7 @@ function adjustSessionBpm(delta) {
 function setSessionBpm(bpm) {
   if (!session) return;
   const exerciseId = session.routine.items[session.index].exerciseId;
-  session.bpm = Math.max(30, Math.min(300, Math.round(bpm)));
+  session.bpm = Math.max(5, Math.min(300, Math.round(bpm)));
   setBpm(activeProfile().id, exerciseId, session.bpm);
   const exercise = state.exercises.find((entry) => entry.id === exerciseId);
   updateSessionReadouts(exercise);

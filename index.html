@@ -31,16 +31,16 @@
       <section id="view-log" class="view"></section>
     </main>
     <nav class="bottom-nav" aria-label="Primary Navigation">
+      <button data-view="log" class="nav-btn" type="button">Log</button>
       <button data-view="practice" class="nav-btn active" type="button">
         Practice
-      </button>
-      <button data-view="exercises" class="nav-btn" type="button">
-        Exercises
       </button>
       <button data-view="routines" class="nav-btn" type="button">
         Routines
       </button>
-      <button data-view="log" class="nav-btn" type="button">Log</button>
+      <button data-view="exercises" class="nav-btn" type="button">
+        Exercises
+      </button>
     </nav>
     <!-- Active Session Overlay -->
     <div
@@ -141,11 +141,11 @@
           <details class="tempo-options">
             <summary>Manual tempo &amp; sound</summary>
             <label class="session-bpm-label"
-              >Set BPM (30–300)
+              >Set BPM (5–300)
               <input
                 id="session-bpm-input"
                 type="number"
-                min="30"
+                min="5"
                 max="300"
                 step="1"
                 inputmode="numeric"
