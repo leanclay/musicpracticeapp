@@ -499,6 +499,25 @@ body {
   padding: 1px 3px;
   font-size: 0.56rem;
 }
+.calendar-practice-markers {
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  max-width: 100%;
+}
+.calendar-practice-marker {
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 999px;
+  padding: 1px 3px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.5rem;
+  font-weight: 800;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .instrument-legend {
   display: flex;
   flex-wrap: wrap;
@@ -784,7 +803,18 @@ body {
     overflow-x: auto;
   }
   .grid-week {
-    min-width: 560px;
+    min-width: 0;
+    table-layout: fixed;
+    font-size: 0.72rem;
+  }
+  .grid-week th,
+  .grid-week td {
+    padding: 5px 2px;
+  }
+  .grid-week th:first-child,
+  .grid-week td:first-child {
+    width: 52px;
+    overflow-wrap: anywhere;
   }
   .calendar-day {
     min-height: 58px;

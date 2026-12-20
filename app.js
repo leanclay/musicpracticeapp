@@ -72,10 +72,12 @@ let activeView = "practice";
 let routineFilter = "all";
 let routineCollection = "active";
 let exerciseCollection = "active";
+let exerciseFilter = "all";
 let exerciseSort = "newest";
 let logMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let selectedLogDate = localISO();
 let logProfileFilter = "all";
+let logInstrumentFilter = "all";
 let session = null;
 let timerInterval = null;
 let wakeLock = null;
@@ -358,7 +360,7 @@ function renderPractice() {
       </div>
     </div>
     <p class="muted help-copy">A weekly goal is the number of practice sessions you want to complete. “Log practice” records practice done away from the timer.</p>
-    <div class="pills filter-pills">
+    <div class="pills filter-pills" role="group" aria-label="Filter practice routines by instrument">
       ${["all", "guitar", "piano", "both"]
         .map(
           (filter) => `
@@ -400,6 +402,10 @@ function renderExercises() {
         ? exercise.archived === true
         : exercise.archived !== true,
     )
+    .filter(
+      ({ exercise }) =>
+        exerciseFilter === "all" || exercise.instrument === exerciseFilter,
+    )
     .sort((a, b) => {
       if (exerciseSort === "instrument") {
         const instrumentOrder = a.exercise.instrument.localeCompare(
@@ -421,6 +427,15 @@ function renderExercises() {
       <button class="pill ${exerciseCollection === "active" ? "active" : ""}" data-exercise-set="active" type="button">Active (${state.exercises.filter((exercise) => exercise.archived !== true).length})</button>
       <button class="pill ${exerciseCollection === "archived" ? "active" : ""}" data-exercise-set="archived" type="button">Archived (${state.exercises.filter((exercise) => exercise.archived === true).length})</button>
     </div>
+    <div class="pills filter-pills" role="group" aria-label="Filter exercises by instrument">
+      ${["all", "guitar", "piano", "both"]
+        .map(
+          (filter) => `
+        <button class="pill ${exerciseFilter === filter ? "active" : ""}" data-exercise-filter="${filter}" type="button">${filter[0].toUpperCase() + filter.slice(1)}</button>
+      `,
+        )
+        .join("")}
+    </div>
     <label class="exercise-sort">Sort exercises
       <select id="exercise-sort">
         <option value="newest" ${exerciseSort === "newest" ? "selected" : ""}>Newest first</option>
@@ -438,12 +453,18 @@ function renderExercises() {
     `,
       )
       .join("")
-      : `<div class="card muted">${exerciseCollection === "active" ? "No active exercises yet. Add one here, or restore an exercise from Archived." : "No archived exercises. Archive an exercise to keep it here without showing it in the active library."}</div>`}
+      : `<div class="card muted">${exerciseCollection === "active" ? exerciseFilter === "all" ? "No active exercises yet. Add one here, or restore an exercise from Archived." : "No active exercises match this instrument filter." : exerciseFilter === "all" ? "No archived exercises. Archive an exercise to keep it here without showing it in the active library." : "No archived exercises match this instrument filter."}</div>`}
   `;
   document.getElementById("btn-add-ex")?.addEventListener("click", openExerciseDialog);
   document.querySelectorAll("[data-exercise-set]").forEach((button) => {
     button.onclick = () => {
       exerciseCollection = button.dataset.exerciseSet;
+      renderExercises();
+    };
+  });
+  document.querySelectorAll("[data-exercise-filter]").forEach((button) => {
+    button.onclick = () => {
+      exerciseFilter = button.dataset.exerciseFilter;
       renderExercises();
     };
   });
@@ -482,9 +503,10 @@ function renderRoutines() {
   const routines = state.routines
     .map((routine, index) => ({ routine, index }))
     .filter(({ routine }) =>
-      routineCollection === "archived"
+      (routineCollection === "archived"
         ? routine.archived === true
-        : routine.archived !== true,
+        : routine.archived !== true) &&
+        (routineFilter === "all" || routine.instrument === routineFilter),
     )
     .sort((a, b) =>
       compareNewest(
@@ -503,6 +525,15 @@ function renderRoutines() {
     <div class="pills routine-tabs" role="group" aria-label="Routine collection">
       <button class="pill ${routineCollection === "active" ? "active" : ""}" data-routine-set="active" type="button">Active (${activeCount})</button>
       <button class="pill ${routineCollection === "archived" ? "active" : ""}" data-routine-set="archived" type="button">Archived (${archivedCount})</button>
+    </div>
+    <div class="pills filter-pills" role="group" aria-label="Filter routines by instrument">
+      ${["all", "guitar", "piano", "both"]
+        .map(
+          (filter) => `
+        <button class="pill ${routineFilter === filter ? "active" : ""}" data-routine-filter="${filter}" type="button">${filter[0].toUpperCase() + filter.slice(1)}</button>
+      `,
+        )
+        .join("")}
     </div>
     ${
       routines.length
@@ -541,12 +572,18 @@ function renderRoutines() {
     `,
             )
             .join("")
-        : `<div class="card muted">${routineCollection === "active" ? "No active routines yet. Create one here, or restore a routine from Archived." : "No archived routines. Archive a routine to keep it here without showing it in your practice list."}</div>`
+        : `<div class="card muted">${routineCollection === "active" ? routineFilter === "all" ? "No active routines yet. Create one here, or restore a routine from Archived." : "No active routines match this instrument filter." : routineFilter === "all" ? "No archived routines. Archive a routine to keep it here without showing it in your practice list." : "No archived routines match this instrument filter."}</div>`
     }
   `;
   document.querySelectorAll("[data-routine-set]").forEach((button) => {
     button.onclick = () => {
       routineCollection = button.dataset.routineSet;
+      renderRoutines();
+    };
+  });
+  document.querySelectorAll("[data-routine-filter]").forEach((button) => {
+    button.onclick = () => {
+      routineFilter = button.dataset.routineFilter;
       renderRoutines();
     };
   });
@@ -701,7 +738,15 @@ function renderLog() {
     1,
   ).getDay();
   const visibleLogs = state.logs.filter(
-    (log) => logProfileFilter === "all" || log.profileId === logProfileFilter,
+    (log) =>
+      (logProfileFilter === "all" || log.profileId === logProfileFilter) &&
+      (logInstrumentFilter === "all" ||
+        log.instrument === logInstrumentFilter),
+  );
+  const weekLogs = state.logs.filter(
+    (log) =>
+      logInstrumentFilter === "all" ||
+      log.instrument === logInstrumentFilter,
   );
   const dateCells = [];
   for (let i = 0; i < leadingDays; i += 1) {
@@ -712,10 +757,12 @@ function renderLog() {
       new Date(logMonth.getFullYear(), logMonth.getMonth(), day),
     );
     const dayLogs = visibleLogs.filter((log) => log.date === date);
-    const instrumentSummary = dayLogs.length ? instrumentMarkers(dayLogs) : "";
+    const practiceMarkers = dayLogs.length
+      ? calendarPracticeMarkers(dayLogs)
+      : "";
     dateCells.push(`
-      <button class="calendar-day ${date === selectedLogDate ? "selected" : ""} ${date === localISO() ? "today" : ""}" data-calendar-date="${date}" type="button" aria-label="${date}: ${dayLogs.length} practice logs${dayLogs.length ? `, ${instrumentNames(dayLogs)}` : ""}">
-        <span>${day}</span>${dayLogs.length ? `<small>${dayLogs.length} ${dayLogs.length === 1 ? "practice" : "practices"}</small>${instrumentSummary}` : ""}
+      <button class="calendar-day ${date === selectedLogDate ? "selected" : ""} ${date === localISO() ? "today" : ""}" data-calendar-date="${date}" type="button" aria-label="${date}: ${dayLogs.length} practice logs${dayLogs.length ? `, ${calendarPracticeDescription(dayLogs)}` : ""}">
+        <span>${day}</span>${dayLogs.length ? `<small>${dayLogs.length} ${dayLogs.length === 1 ? "practice" : "practices"}</small>${practiceMarkers}` : ""}
       </button>
     `);
   }
@@ -746,11 +793,17 @@ function renderLog() {
     : `<p class="muted">No practice logged for this day.</p>`;
   const week = getWeekDates();
   const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const profileLegend = state.profiles
+    .map(
+      (profile) =>
+        `<span>${profileInitials(profile)} = ${profile.name}</span>`,
+    )
+    .join("");
   const rows = state.profiles
     .map((profile) => {
       const cells = week
         .map((date) => {
-          const logs = state.logs.filter(
+          const logs = weekLogs.filter(
             (log) => log.profileId === profile.id && log.date === date,
           );
           return `<td>${logs.length ? `<span>${logs.length}×</span>${instrumentMarkers(logs)}` : "·"}</td>`;
@@ -779,7 +832,15 @@ function renderLog() {
           ${state.profiles.map((profile) => `<option value="${profile.id}" ${logProfileFilter === profile.id ? "selected" : ""}>${profile.name}</option>`).join("")}
         </select>
       </label>
-      <div class="instrument-legend muted"><span>G = Guitar</span><span>P = Piano</span><span>G+P = Guitar and piano</span><span>? = Not specified</span></div>
+      <label class="calendar-filter">Instrument
+        <select id="calendar-instrument">
+          <option value="all" ${logInstrumentFilter === "all" ? "selected" : ""}>All instruments</option>
+          <option value="guitar" ${logInstrumentFilter === "guitar" ? "selected" : ""}>Guitar</option>
+          <option value="piano" ${logInstrumentFilter === "piano" ? "selected" : ""}>Piano</option>
+          <option value="both" ${logInstrumentFilter === "both" ? "selected" : ""}>Guitar and piano</option>
+        </select>
+      </label>
+      <div class="instrument-legend muted">${profileLegend}<span>G = Guitar</span><span>P = Piano</span><span>G+P = Guitar and piano</span><span>? = Not specified</span></div>
       <div class="calendar-grid calendar-weekdays">${dayNames.map((day) => `<span>${day}</span>`).join("")}</div>
       <div class="calendar-grid">${dateCells.join("")}</div>
       <h3>${new Date(`${selectedLogDate}T00:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</h3>
@@ -802,6 +863,10 @@ function renderLog() {
   };
   document.getElementById("calendar-profile").onchange = (event) => {
     logProfileFilter = event.target.value;
+    renderLog();
+  };
+  document.getElementById("calendar-instrument").onchange = (event) => {
+    logInstrumentFilter = event.target.value;
     renderLog();
   };
   document.querySelectorAll("[data-calendar-date]").forEach((button) => {
@@ -839,26 +904,78 @@ function instrumentName(instrument) {
   return "Instrument not specified";
 }
 
-function instrumentNames(logs) {
-  return [...new Set(logs.map((log) => instrumentName(log.instrument)))].join(
-    ", ",
-  );
+function instrumentCode(instrument) {
+  if (instrument === "guitar") return "G";
+  if (instrument === "piano") return "P";
+  if (instrument === "both") return "G+P";
+  return "?";
 }
 
 function instrumentMarkers(logs) {
-  const markerFor = (instrument) => {
-    if (instrument === "guitar") return "G";
-    if (instrument === "piano") return "P";
-    if (instrument === "both") return "G+P";
-    return "?";
-  };
   const instruments = [...new Set(logs.map((log) => log.instrument || ""))];
   return `<span class="instrument-markers">${instruments
     .map(
       (instrument) =>
-        `<span class="instrument-marker" title="${instrumentName(instrument)}">${markerFor(instrument)}</span>`,
+        `<span class="instrument-marker" title="${instrumentName(instrument)}">${instrumentCode(instrument)}</span>`,
     )
     .join("")}</span>`;
+}
+
+function profileInitials(profile) {
+  if (!profile) return "?";
+  const initialsFor = (name) =>
+    name
+      .trim()
+      .split(/\s+/)
+      .map((part) => (/^\d+$/.test(part) ? part : part[0]))
+      .join("")
+      .toUpperCase()
+      .slice(0, 3);
+  const initials = initialsFor(profile.name);
+  const matchingProfiles = state.profiles.filter(
+    (item) => initialsFor(item.name) === initials,
+  );
+  return matchingProfiles.length > 1
+    ? `${initials}${state.profiles.indexOf(profile) + 1}`
+    : initials || "?";
+}
+
+function calendarPracticeDetails(logs) {
+  const detailsByProfile = new Map();
+  logs.forEach((log) => {
+    const profile = state.profiles.find((item) => item.id === log.profileId);
+    const key = log.profileId || "unknown";
+    if (!detailsByProfile.has(key)) {
+      detailsByProfile.set(key, {
+        profile,
+        name: profile?.name || "Unknown",
+        instruments: new Set(),
+      });
+    }
+    detailsByProfile.get(key).instruments.add(log.instrument || "");
+  });
+  return [...detailsByProfile.values()];
+}
+
+function calendarPracticeMarkers(logs) {
+  return `<span class="calendar-practice-markers">${calendarPracticeDetails(logs)
+    .map(({ profile, name, instruments }) => {
+      const codes = [...instruments].map(instrumentCode).join("/");
+      const instrumentNames = [...instruments]
+        .map(instrumentName)
+        .join(", ");
+      return `<span class="calendar-practice-marker" title="${name}: ${instrumentNames}">${profileInitials(profile)}·${codes}</span>`;
+    })
+    .join("")}</span>`;
+}
+
+function calendarPracticeDescription(logs) {
+  return calendarPracticeDetails(logs)
+    .map(
+      ({ name, instruments }) =>
+        `${name}: ${[...instruments].map(instrumentName).join(", ")}`,
+    )
+    .join("; ");
 }
 
 function startSession(routineId) {
