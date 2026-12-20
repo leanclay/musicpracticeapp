@@ -71,6 +71,8 @@ let state = loadState();
 let activeView = "practice";
 let routineFilter = "all";
 let routineCollection = "active";
+let exerciseCollection = "active";
+let exerciseSort = "newest";
 let logMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let selectedLogDate = localISO();
 let logProfileFilter = "all";
@@ -109,6 +111,28 @@ function applyTheme() {
 
 function uid(prefix) {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function createdAtValue(item) {
+  const timestamp = Date.parse(item.createdAt || "");
+  return Number.isNaN(timestamp) ? null : timestamp;
+}
+
+function compareNewest(a, b) {
+  const aTimestamp = createdAtValue(a.item);
+  const bTimestamp = createdAtValue(b.item);
+  if (aTimestamp !== null && bTimestamp !== null && aTimestamp !== bTimestamp)
+    return bTimestamp - aTimestamp;
+  if (aTimestamp !== null && bTimestamp === null) return -1;
+  if (aTimestamp === null && bTimestamp !== null) return 1;
+  return b.index - a.index;
+}
+
+function newestFirst(items) {
+  return items
+    .map((item, index) => ({ item, index }))
+    .sort(compareNewest)
+    .map(({ item }) => item);
 }
 
 function localISO(date = new Date()) {
@@ -320,7 +344,7 @@ function renderPractice() {
         `${item.name} (${sessionsThisWeek(item.id).length}/${item.weeklyGoal})`,
     )
     .join(" · ");
-  const routines = state.routines.filter(
+  const routines = newestFirst(state.routines).filter(
     (routine) =>
       routine.archived !== true &&
       (routineFilter === "all" || routine.instrument === routineFilter),
@@ -369,25 +393,78 @@ function renderPractice() {
 
 function renderExercises() {
   const profile = activeProfile();
+  const exercises = state.exercises
+    .map((exercise, index) => ({ exercise, index }))
+    .filter(({ exercise }) =>
+      exerciseCollection === "archived"
+        ? exercise.archived === true
+        : exercise.archived !== true,
+    )
+    .sort((a, b) => {
+      if (exerciseSort === "instrument") {
+        const instrumentOrder = a.exercise.instrument.localeCompare(
+          b.exercise.instrument,
+        );
+        if (instrumentOrder) return instrumentOrder;
+      }
+      return compareNewest(
+        { item: a.exercise, index: a.index },
+        { item: b.exercise, index: b.index },
+      );
+    });
   document.getElementById("view-exercises").innerHTML = `
     <div class="row section-heading">
       <h2>Exercise Library</h2>
-      <button id="btn-add-ex" class="btn btn-primary" type="button">+ New Exercise</button>
+      ${exerciseCollection === "active" ? `<button id="btn-add-ex" class="btn btn-primary" type="button">+ New Exercise</button>` : ""}
     </div>
-    ${state.exercises
+    <div class="pills routine-tabs" role="group" aria-label="Exercise collection">
+      <button class="pill ${exerciseCollection === "active" ? "active" : ""}" data-exercise-set="active" type="button">Active (${state.exercises.filter((exercise) => exercise.archived !== true).length})</button>
+      <button class="pill ${exerciseCollection === "archived" ? "active" : ""}" data-exercise-set="archived" type="button">Archived (${state.exercises.filter((exercise) => exercise.archived === true).length})</button>
+    </div>
+    <label class="exercise-sort">Sort exercises
+      <select id="exercise-sort">
+        <option value="newest" ${exerciseSort === "newest" ? "selected" : ""}>Newest first</option>
+        <option value="instrument" ${exerciseSort === "instrument" ? "selected" : ""}>By instrument</option>
+      </select>
+    </label>
+    ${exercises.length
+      ? exercises
       .map(
-        (exercise) => `
+        ({ exercise }) => `
       <div class="card row exercise-row">
         <div><strong>${exercise.name}</strong><div class="muted">${exercise.instrument} · ${Math.round(exercise.defaultDurationSec / 60)} min · ${exercise.timeSignature} · Your tempo ${getBpm(profile.id, exercise)} / goal ${getGoalBpm(profile.id, exercise)} BPM</div>${exercise.notes ? `<div class="muted">${exercise.notes}</div>` : ""}</div>
-        <div class="exercise-actions"><button class="btn btn-secondary" data-edit-ex="${exercise.id}" type="button">Edit</button><button class="icon-btn" data-delete-ex="${exercise.id}" type="button" aria-label="Delete ${exercise.name}">×</button></div>
+        <div class="exercise-actions"><button class="btn btn-secondary" data-edit-ex="${exercise.id}" type="button">Edit</button><button class="btn btn-secondary" data-archive-ex="${exercise.id}" type="button">${exercise.archived === true ? "Restore" : "Archive"}</button><button class="icon-btn" data-delete-ex="${exercise.id}" type="button" aria-label="Delete ${exercise.name}">×</button></div>
       </div>
     `,
       )
-      .join("")}
+      .join("")
+      : `<div class="card muted">${exerciseCollection === "active" ? "No active exercises yet. Add one here, or restore an exercise from Archived." : "No archived exercises. Archive an exercise to keep it here without showing it in the active library."}</div>`}
   `;
-  document.getElementById("btn-add-ex").onclick = openExerciseDialog;
+  document.getElementById("btn-add-ex")?.addEventListener("click", openExerciseDialog);
+  document.querySelectorAll("[data-exercise-set]").forEach((button) => {
+    button.onclick = () => {
+      exerciseCollection = button.dataset.exerciseSet;
+      renderExercises();
+    };
+  });
+  document.getElementById("exercise-sort").onchange = (event) => {
+    exerciseSort = event.target.value;
+    renderExercises();
+  };
   document.querySelectorAll("[data-edit-ex]").forEach((button) => {
     button.onclick = () => openExerciseDialog(button.dataset.editEx);
+  });
+  document.querySelectorAll("[data-archive-ex]").forEach((button) => {
+    button.onclick = () => {
+      const exercise = state.exercises.find(
+        (item) => item.id === button.dataset.archiveEx,
+      );
+      if (!exercise) return;
+      exercise.archived = exercise.archived !== true;
+      exerciseCollection = exercise.archived ? "archived" : "active";
+      saveState();
+      render();
+    };
   });
   document.querySelectorAll("[data-delete-ex]").forEach((button) => {
     button.onclick = () => {
@@ -408,6 +485,12 @@ function renderRoutines() {
       routineCollection === "archived"
         ? routine.archived === true
         : routine.archived !== true,
+    )
+    .sort((a, b) =>
+      compareNewest(
+        { item: a.routine, index: a.index },
+        { item: b.routine, index: b.index },
+      ),
     );
   const activeCount = state.routines.filter(
     (routine) => routine.archived !== true,
@@ -628,22 +711,33 @@ function renderLog() {
     const date = localISO(
       new Date(logMonth.getFullYear(), logMonth.getMonth(), day),
     );
-    const count = visibleLogs.filter((log) => log.date === date).length;
+    const dayLogs = visibleLogs.filter((log) => log.date === date);
+    const instrumentSummary = dayLogs.length ? instrumentMarkers(dayLogs) : "";
     dateCells.push(`
-      <button class="calendar-day ${date === selectedLogDate ? "selected" : ""} ${date === localISO() ? "today" : ""}" data-calendar-date="${date}" type="button" aria-label="${date}: ${count} practice logs">
-        <span>${day}</span>${count ? `<small>${count} ${count === 1 ? "practice" : "practices"}</small>` : ""}
+      <button class="calendar-day ${date === selectedLogDate ? "selected" : ""} ${date === localISO() ? "today" : ""}" data-calendar-date="${date}" type="button" aria-label="${date}: ${dayLogs.length} practice logs${dayLogs.length ? `, ${instrumentNames(dayLogs)}` : ""}">
+        <span>${day}</span>${dayLogs.length ? `<small>${dayLogs.length} ${dayLogs.length === 1 ? "practice" : "practices"}</small>${instrumentSummary}` : ""}
       </button>
     `);
   }
-  const selectedLogs = visibleLogs.filter(
-    (log) => log.date === selectedLogDate,
-  );
+  const selectedLogs = visibleLogs
+    .map((log, index) => ({ log, index }))
+    .filter(({ log }) => log.date === selectedLogDate)
+    .sort((a, b) => {
+      const aTimestamp = createdAtValue(a.log);
+      const bTimestamp = createdAtValue(b.log);
+      if (aTimestamp !== null && bTimestamp !== null && aTimestamp !== bTimestamp)
+        return bTimestamp - aTimestamp;
+      if (aTimestamp !== null && bTimestamp === null) return -1;
+      if (aTimestamp === null && bTimestamp !== null) return 1;
+      return a.index - b.index;
+    })
+    .map(({ log }) => log);
   const selectedList = selectedLogs.length
     ? selectedLogs
         .map(
           (log) => `
       <div class="card row recent-row">
-        <div><strong>${state.profiles.find((profile) => profile.id === log.profileId)?.name || "Unknown"}</strong><div class="muted">${log.routineName || "Practice"} · ${log.source === "manual" ? "Logged manually" : "Timed session"}</div></div>
+            <div><strong>${state.profiles.find((profile) => profile.id === log.profileId)?.name || "Unknown"}</strong><div class="muted">${log.routineName || "Practice"} · ${log.source === "manual" ? "Logged manually" : "Timed session"} · ${instrumentName(log.instrument)}</div></div>
         <div class="row"><strong>${Math.round(log.durationSec / 60)}m</strong><button class="icon-btn" data-delete-log="${log.id}" type="button" aria-label="Delete log">×</button></div>
       </div>
     `,
@@ -659,7 +753,7 @@ function renderLog() {
           const logs = state.logs.filter(
             (log) => log.profileId === profile.id && log.date === date,
           );
-          return `<td>${logs.length ? `${logs.length}×` : "·"}</td>`;
+          return `<td>${logs.length ? `<span>${logs.length}×</span>${instrumentMarkers(logs)}` : "·"}</td>`;
         })
         .join("");
       return `<tr><td><strong>${profile.name}</strong></td>${cells}</tr>`;
@@ -671,6 +765,7 @@ function renderLog() {
     <details class="card weekly-details" open>
       <summary>This week at a glance</summary>
       <div class="grid-card"><table class="grid-week"><thead><tr><th>Who</th>${dayNames.map((day) => `<th>${day}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="instrument-legend muted"><span>G = Guitar</span><span>P = Piano</span><span>G+P = Guitar and piano</span><span>? = Not specified</span></div>
     </details>
     <div class="card calendar-card">
       <div class="row calendar-controls">
@@ -684,6 +779,7 @@ function renderLog() {
           ${state.profiles.map((profile) => `<option value="${profile.id}" ${logProfileFilter === profile.id ? "selected" : ""}>${profile.name}</option>`).join("")}
         </select>
       </label>
+      <div class="instrument-legend muted"><span>G = Guitar</span><span>P = Piano</span><span>G+P = Guitar and piano</span><span>? = Not specified</span></div>
       <div class="calendar-grid calendar-weekdays">${dayNames.map((day) => `<span>${day}</span>`).join("")}</div>
       <div class="calendar-grid">${dateCells.join("")}</div>
       <h3>${new Date(`${selectedLogDate}T00:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</h3>
@@ -734,6 +830,35 @@ function render() {
   renderExercises();
   renderRoutines();
   renderLog();
+}
+
+function instrumentName(instrument) {
+  if (instrument === "guitar") return "Guitar";
+  if (instrument === "piano") return "Piano";
+  if (instrument === "both") return "Guitar and piano";
+  return "Instrument not specified";
+}
+
+function instrumentNames(logs) {
+  return [...new Set(logs.map((log) => instrumentName(log.instrument)))].join(
+    ", ",
+  );
+}
+
+function instrumentMarkers(logs) {
+  const markerFor = (instrument) => {
+    if (instrument === "guitar") return "G";
+    if (instrument === "piano") return "P";
+    if (instrument === "both") return "G+P";
+    return "?";
+  };
+  const instruments = [...new Set(logs.map((log) => log.instrument || ""))];
+  return `<span class="instrument-markers">${instruments
+    .map(
+      (instrument) =>
+        `<span class="instrument-marker" title="${instrumentName(instrument)}">${markerFor(instrument)}</span>`,
+    )
+    .join("")}</span>`;
 }
 
 function startSession(routineId) {
@@ -864,10 +989,12 @@ function finishSession() {
   const profile = activeProfile();
   state.logs.unshift({
     id: uid("log"),
+    createdAt: new Date().toISOString(),
     profileId: profile.id,
     date: localISO(),
     routineId: session.routine.id,
     routineName: session.routine.name,
+    instrument: session.routine.instrument,
     durationSec: Math.max(1, session.elapsedTotalSec),
     source: "session",
     notes: "",
@@ -907,16 +1034,24 @@ function openLogPracticeDialog() {
     `
     <p class="muted">Use this to record practice you did without starting the app timer. It counts as one practice toward the weekly goal.</p>
     <label>What did you practice?<input name="label" value="Practice away from timer" required></label>
+    <label>Instrument<select name="instrument" required>
+      <option value="" selected disabled>Choose an instrument</option>
+      <option value="guitar">Guitar</option>
+      <option value="piano">Piano</option>
+      <option value="both">Both</option>
+    </select></label>
     <label>Minutes<input name="minutes" type="number" min="1" max="240" value="15" required></label>
   `,
     "Save",
     (form) => {
       state.logs.unshift({
         id: uid("log"),
+        createdAt: new Date().toISOString(),
         profileId: profile.id,
         date: localISO(),
         routineId: null,
         routineName: form.get("label"),
+        instrument: form.get("instrument"),
         durationSec: Number(form.get("minutes")) * 60,
         source: "manual",
         notes: "",
@@ -961,7 +1096,11 @@ function openExerciseDialog(exerciseId) {
       };
       if (exercise) Object.assign(exercise, values);
       else {
-        const newExercise = { id: uid("ex"), ...values };
+        const newExercise = {
+          id: uid("ex"),
+          createdAt: new Date().toISOString(),
+          ...values,
+        };
         state.exercises.push(newExercise);
       }
       const targetExercise =
@@ -1006,7 +1145,13 @@ function openRoutineDialog(routineId) {
         })),
       };
       if (routine) Object.assign(routine, values);
-      else state.routines.push({ id: uid("rt"), archived: false, ...values });
+      else
+        state.routines.push({
+          id: uid("rt"),
+          createdAt: new Date().toISOString(),
+          archived: false,
+          ...values,
+        });
       saveState();
       document.getElementById("sheet-dialog").close();
       render();
@@ -1023,7 +1168,16 @@ function openRoutineDialog(routineId) {
   const addExerciseRow = (item) => {
     const row = document.createElement("fieldset");
     row.className = "routine-exercise-fields";
-    const exerciseOptions = state.exercises
+    const currentRoutineExerciseIds = new Set(
+      routine?.items.map((routineItem) => routineItem.exerciseId) || [],
+    );
+    const exerciseOptions = newestFirst(
+      state.exercises.filter(
+        (exercise) =>
+          exercise.archived !== true ||
+          currentRoutineExerciseIds.has(exercise.id),
+      ),
+    )
       .map(
         (exercise) =>
           `<option value="${exercise.id}" ${exercise.id === item?.exerciseId ? "selected" : ""}>${exercise.name}</option>`,

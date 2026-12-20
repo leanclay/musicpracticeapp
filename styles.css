@@ -471,6 +471,41 @@ body {
 .grid-week td:first-child {
   text-align: left;
 }
+.grid-week td .instrument-markers {
+  display: flex;
+  justify-content: center;
+  margin-top: 3px;
+}
+.instrument-markers {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+}
+.instrument-marker {
+  border-radius: 999px;
+  padding: 1px 5px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.65rem;
+  font-weight: 800;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.calendar-day .instrument-markers {
+  gap: 2px;
+}
+.calendar-day .instrument-marker {
+  padding: 1px 3px;
+  font-size: 0.56rem;
+}
+.instrument-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 8px 0;
+  font-size: 0.78rem;
+}
 
 .filter-pills {
   margin-bottom: 12px;
@@ -484,6 +519,22 @@ body {
 }
 .routine-tabs {
   margin-bottom: 12px;
+}
+.exercise-sort {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+.exercise-sort select {
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: var(--input-bg);
+  color: var(--ink);
+  font: inherit;
 }
 .routine-heading {
   align-items: flex-start;
@@ -597,6 +648,8 @@ body {
 .exercise-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
 }
 .calendar-card {
@@ -742,6 +795,10 @@ body {
   }
   .exercise-row {
     align-items: flex-start;
+  }
+  .exercise-actions {
+    width: 100%;
+    justify-content: flex-start;
   }
   .routine-heading {
     flex-direction: column;

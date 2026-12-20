@@ -1,4 +1,4 @@
-const CACHE_VERSION = "practice-v11";
+const CACHE_VERSION = "practice-v12";
 const ASSETS = [
   "./",
   "./index.html",
